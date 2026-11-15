@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CS 5326 PA3 Report</title>
+<style>
+  @page { size: A4; margin: 1.5cm 1.6cm 1.5cm 1.6cm;
+          @bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; color: #777; } }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 9.3pt; line-height: 1.38; color: #111; background: #fff; }
+  h1 { font-size: 15pt; margin: 0 0 2px 0; }
+  .meta { font-size: 9pt; color: #444; margin-bottom: 8px; }
+  h2 { font-size: 11.5pt; margin: 12px 0 4px 0; border-bottom: 1px solid #ccc; padding-bottom: 2px; }
+  h3 { font-size: 10pt; margin: 9px 0 3px 0; }
+  p { margin: 3px 0 5px 0; text-align: justify; }
+  ul { margin: 2px 0 5px 0; padding-left: 16px; }
+  li { margin: 1px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 4px 0 6px 0; font-size: 8.4pt; }
+  th, td { border: 1px solid #bbb; padding: 2px 4px; text-align: center; }
+  th { background: #f0efec; }
+  td.l, th.l { text-align: left; }
+  .figs { margin: 4px 0; font-size: 0; }
+  .figs figure { display: inline-block; vertical-align: top; width: 49.5%; margin: 0; }
+  .figs figure + figure { margin-left: 1%; }
+  .figs img { width: 100%; height: auto; display: block; }
+  table.t1 td { white-space: nowrap; }
+  figcaption { font-size: 8pt; color: #444; text-align: center; }
+  .case { border-left: 3px solid #2a78d6; padding: 1px 0 1px 8px; margin: 5px 0; }
+  code, .mono { font-family: Menlo, Consolas, monospace; font-size: 8pt; }
+  .small { font-size: 8.2pt; color: #333; }
+</style>
+</head>
+<body>
+
+<h1>CS 5326 Programming Assignment 3: Technical Report</h1>
+<div class="meta"><b>Student Name:</b> Zain Gulbaz &nbsp;|&nbsp; <b>Roll Number:</b> 25280005 &nbsp;|&nbsp; <b>Date:</b> 15 November 2026<br>
+Generator: Qwen2.5-1.5B-Instruct (fp16) &nbsp;·&nbsp; PRM judge: Qwen2.5-7B-Instruct (4-bit NF4) &nbsp;·&nbsp; Benchmark: <span class="mono">data/gsm8k_test_50.jsonl</span> (50 problems)</div>
+
+<h2>Section 1: Benchmark Results and Compute Scaling</h2>
+<h3>1.1 Summary results</h3>
+<table class="t1">
+<tr><th class="l">Method</th><th>Acc. (%) [95% CI]</th><th>Gen calls</th><th>Judge calls</th><th>Total calls</th><th>Avg gen tok / prob.</th><th>Avg judge tok / prob.</th><th>Total time (s)</th></tr>
+<tr><td class="l">Greedy (N=1)</td><td style="white-space:nowrap">62.0 [48, 76]</td><td>50</td><td>0</td><td>50</td><td>232.36</td><td>0.0</td><td>460.17</td></tr>
+<tr><td class="l">Self-Consistency (N=5)</td><td style="white-space:nowrap">66.0 [52, 80]</td><td>250</td><td>0</td><td>250</td><td>1015.24</td><td>0.0</td><td>574.94</td></tr>
+<tr><td class="l">Compute-Matched SC (N=15)</td><td style="white-space:nowrap"><b>82.0</b> [72, 92]</td><td>750</td><td>0</td><td>750</td><td>2990.08</td><td>0.0</td><td>1247.31</td></tr>
+<tr><td class="l">PRM Best-of-5 (min)</td><td style="white-space:nowrap">64.0 [50, 78]</td><td>250</td><td>1381</td><td>1631</td><td>1015.24</td><td>877.44</td><td>3775.72</td></tr>
+<tr><td class="l">PRM Best-of-5 (product)</td><td style="white-space:nowrap">64.0 [52, 76]</td><td>250</td><td>1381</td><td>1631</td><td>1015.24</td><td>877.44</td><td>3775.72</td></tr>
+<tr><td class="l">PRM Best-of-5 (step_penalty, λ=2.0)</td><td style="white-space:nowrap">66.0 [54, 78]</td><td>250</td><td>1381</td><td>1631</td><td>1015.24</td><td>877.44</td><td>3775.72</td></tr>
+</table>
+<p class="small">Judge calls = 250 × K̄ with K̄ = 1381 / 250 = 5.52 judged steps per candidate (27.6 judge calls per problem). All three PRM rows share the same 5 candidates and cached step scores, so their cost columns are the same. CIs: 1,000 bootstrap resamples over problems, <span class="mono">numpy.random.default_rng(5326)</span>, percentile method. The PRM time includes SC@5 sampling (574.9 s) plus judging (3200.8 s).</p>
+
+<h3>1.2 Scaling plots</h3>
+<div class="figs">
+<figure><img src="fig_acc_vs_calls.png"><figcaption>Fig. 1: Accuracy vs. total LLM calls per problem (log x). PRM = 5 gen + 27.6 judge calls.</figcaption></figure>
+<figure><img src="fig_acc_vs_tokens.png"><figcaption>Fig. 2: Accuracy vs. total output tokens per problem (generated + judge). PRM = 1015 + 877 tokens.</figcaption></figure>
+</div>
+<p class="small">SC at N=1 (54%) is a single T=0.7 sample, so it scores below greedy (62%). The curve is not monotone (78% at N=9, 76% at N=10–12) because every problem moves accuracy by 2 points.</p>
+
+<h3>1.3 Paired comparison, confidence intervals, and discussion</h3>
+<table>
+<tr><th class="l">Comparison (A vs B)</th><th>A wins</th><th>B wins</th><th>Agree (both ✓ / both ✗)</th><th>Δ acc. (pts)</th><th>95% CI of Δ (paired bootstrap)</th></tr>
+<tr><td class="l">PRM-BoN (min) vs SC (N=5)</td><td>1</td><td>2</td><td>47 (31 / 16)</td><td>−2</td><td>[−10, +6]</td></tr>
+<tr><td class="l">PRM-BoN (min) vs Compute-Matched SC (N=15)</td><td>0</td><td>9</td><td>41 (32 / 9)</td><td>−18</td><td>[−30, −8]</td></tr>
+<tr><td class="l">PRM-BoN (step_penalty λ=2) vs SC (N=5)</td><td>2</td><td>2</td><td>46 (31 / 15)</td><td>0</td><td>[−8, +8]</td></tr>
+<tr><td class="l">PRM-BoN (step_penalty λ=2) vs SC (N=15)</td><td>0</td><td>8</td><td>42 (33 / 9)</td><td>−16</td><td>[−26, −6]</td></tr>
+<tr><td class="l">PRM-BoN (product) vs SC (N=5)</td><td>2</td><td>3</td><td>45 (30 / 15)</td><td>−2</td><td>[−10, +6]</td></tr>
+<tr><td class="l">PRM-BoN (product) vs Compute-Matched SC (N=15)</td><td>0</td><td>9</td><td>41 (32 / 9)</td><td>−18</td><td>[−28, −8]</td></tr>
+</table>
+<p><b>Candidate-matched (N=5).</b> PRM search does not beat SC@5. min-pooling scores 64% against 66%, and the two methods disagree on only 3 of 50 problems (PRM wins 1, SC wins 2). The paired 95% CI of the difference, [−10, +6], contains zero, so on this benchmark PRM-BoN and SC@5 are statistically the same. The selection headroom was large: an oracle choosing any correct candidate among the 5 reaches 82% (pass@5), yet the PRM recovers only 64%. <b>Compute-matched (N=15).</b> SC@15 is clearly better. It wins 9 problems and loses none to PRM-min, and the paired CI [−30, −8] excludes zero, so this gap is larger than the sampling noise. The marginal CIs in Table 1 overlap ([50, 78] vs [72, 92]), but the paired test is the right one because both methods are scored on the same problems. Even so, SC@15 uses <i>fewer</i> calls (15 vs 32.6) and only 1.6× the tokens of PRM-BoN.</p>
+
+<h2>Section 2: Path Score Aggregation Ablation</h2>
+<table style="width:62%">
+<tr><th class="l">Strategy</th><th>λ</th><th>Accuracy (%)</th><th>Tie rate (%)</th><th>Same answer as SC@5</th></tr>
+<tr><td class="l">min</td><td>null</td><td>64.0</td><td>84.0</td><td>45 / 50</td></tr>
+<tr><td class="l">product</td><td>null</td><td>64.0</td><td>40.0</td><td>37 / 50</td></tr>
+<tr><td class="l">step_penalty</td><td>0.0</td><td>68.0</td><td>70.0</td><td>40 / 50</td></tr>
+<tr><td class="l">step_penalty</td><td>0.5</td><td>68.0</td><td>70.0</td><td>40 / 50</td></tr>
+<tr><td class="l">step_penalty</td><td>2.0</td><td>66.0</td><td>70.0</td><td>41 / 50</td></tr>
+</table>
+<p><b>Binary scores and each rule.</b> With r<sub>t</sub> ∈ {−1, +1}, <b>min</b> has only two values, so it reduces a path to one bit: "no step flagged" or "some step flagged". <b>Product</b> maps steps to p ∈ {0.99, 0.01}, which gives a score of 0.99<sup>T−k</sup>·0.01<sup>k</sup> for k invalid steps out of T. A single invalid step costs a factor of 99, so product ranks paths by k first. That is the same "all-valid beats flagged" split that min makes, which is why both strategies reach 64%. Product also breaks ties that min cannot. Among paths with equal k, it prefers the <i>shorter</i> one (0.99<sup>T</sup> shrinks with T), and among flagged paths it prefers fewer flags. The tie rate falls from 84% to 40%, and product changes the selected answer on 9 problems relative to min (2 wins, 2 losses, 5 changes between two wrong answers: e.g. problem 47 recovered, problem 18 lost). The shorter-path bias is not a validity signal. It gains nothing on net, and it lets product override the majority vote more often (37/50 agreement with SC@5). <b>step_penalty</b> = mean(r) − λk. All-valid paths score exactly 1.0 regardless of length, so they still tie (70%). Flagged paths are separated by both their error count and their error <i>fraction</i>. λ=0 and λ=0.5 produce identical selections. λ=2.0 differs on one problem (gsm8k_test_47), and the cause is an edge case. One candidate had <b>zero parsed steps</b> but still emitted an answer (0). An empty path is assigned −1.0, but with λ=2 the only correct path (6 steps, 1 flagged) scores 0.667 − 2 = −1.33 &lt; −1.0, so a path with <i>no reasoning at all</i> outranks it. A large λ therefore turns "one flagged step" into a worse outcome than "nothing to check", and the eligibility filter should drop step-less candidates.</p>
+<p><b>Filter-then-vote with min-pooling.</b> Under min, the PRM acts as a binary <i>filter</i>, and majority vote does the ranking inside the surviving set. In our run, 39/50 problems had at least one all-valid candidate. In 21 problems all 5 candidates survived (num_tied = 5), and in the 11 problems where every candidate was flagged, all of them tie at −1. In those 32 problems PRM-min is <i>exactly</i> SC@5. That is why PRM-min agrees with SC@5 on 45/50 answers and has an 84% tie rate. The PRM can only change the outcome when it splits the pool, and it does so in both directions. On problem 18 it removed the only path with a flagged step (answer 45500, the SC winner) and the vote among survivors chose the correct 57500. On problems 04 and 06 it removed every correct path (Section 3), leaving a single "clean" wrong path. Without the vote, a "first candidate wins" rule would make PRM-min roughly equivalent to a single sample (SC@1 = 54%). The vote is what keeps PRM-min at SC@5 level. The filter on its own adds no net value at our judge's error rate.</p>
+<p class="small"><b>Optional bonus (product_logprob):</b> not implemented. All PRM scores in this report come from discrete VALID/INVALID verdicts.</p>
+
+<h2>Section 3: Failure Mode and Judge Error Analysis</h2>
+<h3>3.1 Qualitative failure cases</h3>
+<div class="case"><b>Case 1: Judge false positive (flawed step marked VALID). gsm8k_test_06.</b> <i>"One glass costs $5, but every second glass costs only 60% of the price. Kylar wants to buy 16 glasses."</i> (truth 64).<br>
+<b>Flawed step</b> (candidate 3, Step 3): <span class="mono">16 glasses = 1 glass + (16 − 1) × $3 = $5 + $45 = $50</span>. Only the first glass is charged full price, but "every second glass" means 8 glasses at $5 and 8 at $3.<br>
+<b>Verdict:</b> VALID. <i>"The calculation correctly applies the given pricing structure and arithmetic."</i><br>
+<b>Consequence:</b> this was the only candidate with no flagged step, so PRM-min selected 50, while SC@5 and SC@15 both answered 64 correctly.<br>
+<b>Root cause:</b> the arithmetic inside the step is internally consistent (5 + 45 = 50), and the judge verified the <i>arithmetic</i> rather than the <i>problem reading</i>. The output format asks for <span class="mono">Verdict:</span> before <span class="mono">Rationale:</span>, so the 7B model commits to a label in its first token with no chance to reason, and the rationale is a post-hoc justification. The same pattern appears in gsm8k_test_04, candidate 0 ("3 sprints 3 times a week" read as 60×3×3×3 = 1620), where all three steps were marked VALID. A related, systematic false positive is the <b>hollow plan</b>: 16 candidates were all-VALID while containing no equation at all (e.g. <span class="mono">Step 6: Calculate Jill's total annual earnings.</span> → <span class="mono">Final Answer: 6000</span>). Only 3 of those 16 were correct, because there is nothing for a local judge to refute.</div>
+
+<div class="case"><b>Case 2: Judge false negative (valid step marked INVALID). gsm8k_test_04.</b> <i>"James decides to run 3 sprints 3 times a week. He runs 60 meters each sprint. How many total meters does he run a week?"</i> (truth 540).<br>
+<b>Valid step flagged</b> (candidate 3, Step 2): <span class="mono">James runs 60 meters each sprint. Total distance per sprint = 60 meters</span>. It restates a given fact correctly.<br>
+<b>Verdict:</b> INVALID. <i>"The current step should calculate the total distance for the week, not just per sprint."</i><br>
+<b>Consequence:</b> all three correct candidates (1, 2, 3 → 540) received at least one INVALID, all for steps that were correct: a "not necessary" restatement, and a Step 2 penalised because <i>"the initial calculation in Step 1 is incorrect"</i>. The wrong 1620 path was the only survivor, so PRM-min answered 1620 where SC@5 answered 540.<br>
+<b>Root cause:</b> the judge conflates <i>valid</i> with <i>useful / goal-directed</i>, and it ignores the local-validity instruction by blaming the current step for earlier steps (also seen in audit items A1, A10). Min-pooling makes this expensive: one spurious INVALID anywhere in a correct path removes that path from the vote.</div>
+
+<div class="case"><b>Case 3: Mode collapse / shared flawed premise. gsm8k_test_09.</b> John drives 3 h at 60 mph, turns around, and in the next 4 h covers 0 + 15 + 120 = 135 miles toward home. How far is he from home? (truth 180 − 135 = <b>45</b>).<br>
+<b>Shared flaw:</b> every candidate treats "how far from home" as <i>total distance driven</i> and <b>adds</b> the return leg (180 + 135 = 315) instead of subtracting it. 315 appears 4 times among the 15 samples, and <i>none</i> of the 15 candidates reaches 45 (pass@15 = 0). Greedy answered 0, SC@5, SC@15 and PRM-min answered 315, and PRM-product answered 135.<br>
+<b>Root cause:</b> search can only select among the candidates the policy generates. The 1.5B generator has one dominant misreading of the question, and temperature 0.7 varies the arithmetic but not the interpretation. The judge did flag the final summation step in every candidate, so all paths tied at −1 and the decision fell back to the vote, which selected the most common wrong answer. No aggregation rule can recover an answer that is absent from the pool. Four problems (08, 09, 16, 22) have no correct candidate in all 15 samples, which caps SC@15 at 92%.</div>
+
+<h3>3.2 Human audit of judge decisions</h3>
+<p>I audited 36 judged steps from the 5 shared candidates: 18 drawn at random from the 275 steps the judge marked INVALID and 18 from the 1,106 it marked VALID (<span class="mono">random.Random(5326).sample</span>). Each step was labelled under the same local-validity rule the judge was given: assume the preceding steps are correct, and mark the step INVALID only if its own arithmetic is wrong, it misreads the problem, or it does not follow from the problem and the steps before it. A correct plan sentence with no computation counts as VALID. Steps from a degenerate repetition loop (e.g. the 24th copy of "Calculate the average amount…") count as INVALID.</p>
+<table style="width:70%">
+<tr><th class="l">Metric (positive class = INVALID)</th><th>Count / value</th></tr>
+<tr><td class="l">True Positives (Judge INVALID, Human INVALID)</td><td>10</td></tr>
+<tr><td class="l">False Positives (Judge INVALID, Human VALID)</td><td>8</td></tr>
+<tr><td class="l">True Negatives (Judge VALID, Human VALID)</td><td>15</td></tr>
+<tr><td class="l">False Negatives (Judge VALID, Human INVALID)</td><td>3</td></tr>
+<tr><td class="l"><b>Judge precision for INVALID</b> = 10 / 18</td><td><b>55.6%</b></td></tr>
+<tr><td class="l"><b>Judge recall for INVALID</b> = 10 / 13 (in sample)</td><td><b>76.9%</b></td></tr>
+</table>
+<p class="small">Note: in this table "false positive" means a <i>spurious INVALID</i> (Case 2's category). Case 1's "false positive" uses the opposite polarity (a spurious VALID), which is a false negative here.</p>
+<p><b>Reading the matrix.</b> Of the 8 false INVALIDs, 4 blame the current step for an error in an earlier one (A1: <span class="mono">132 + 5 = 137</span> rejected because "the heels cost $66, not $132"). Two are plain judge arithmetic errors (A11: <span class="mono">(2x/3 − 2) − (x/3 − 1) = x/3 − 1</span> is correct; A13: <span class="mono">300 + x = 243 ⇒ x = 243 − 300</span> rejected because "it should be x + 300 = 243"), and 2 reject a correct plan step as incomplete (A6). The 3 false VALIDs are all semantic errors with consistent arithmetic: dividing the final-meal feed by the flock size when the question asks for total cups (A20), applying a 150% increase to cost-plus-repairs (A24), and adding a 20-minute restart a second time (A35). The sample is stratified, so precision (estimated inside the INVALID stratum) is unbiased, but recall is not. Reweighting by the true stratum sizes (275 INVALID, 1,106 VALID) gives about 153 true INVALIDs caught against about 184 missed, i.e. <b>population recall ≈ 45%</b>. Overall, the judge flags 6.0% of steps in correct paths and 33.5% of steps in wrong paths, so it is informative. At the path level, P(correct | all-valid) = 77.7% vs 25.2% for flagged paths. But with only about 56% precision, 20.6% of correct-answer paths (P(all-valid | correct) = 79.4%) carry at least one INVALID flag, and min-pooling drops each of them from the vote.</p>
+
+<h3>3.3 Discussion: stronger judge vs. self-verification</h3>
+<p>The 7B judge reliably catches the 1.5B generator's <i>surface</i> errors: wrong arithmetic (A12: "4 + 2 = 12 miles"), fabricated quantities (A16: "number of blue ties = 1"), and degenerate repetition loops. These are the errors a larger model can recompute in a single forward pass. What it misses are <i>interpretation</i> errors where every equation is self-consistent (Cases 1 and 3, A20, A24). Verifying those requires re-solving the problem, and a verdict-first, one-token decision does not do that. Its own errors are also different in kind: it is stricter than the instructions (penalising unnecessary or restating steps) and it propagates blame across steps. If the 1.5B generator verified itself, I would expect: (i) <b>correlated blind spots</b>, since the misreading that produced "180 + 135" would also look correct to the verifier, so the filter would remove random noise but keep systematic errors, which is exactly the case where search is needed; (ii) <b>self-preference / rubber-stamping</b> of fluent text it would itself generate, which pushes nearly every step to VALID, makes min-pooling tie constantly, and collapses PRM-BoN to SC; (iii) <b>more arithmetic errors inside the verifier</b> (a 1.5B model can rarely recompute a multi-term expression reliably); and (iv) <b>weaker format compliance</b>, where unparseable outputs default to INVALID and add label noise unrelated to correctness.</p>
+
+<h2>Section 4: Test-Time Compute Efficiency Analysis</h2>
+<p><b>Budget.</b> Greedy generates 232.36 tokens per problem, so the 10× greedy budget is <b>2,323.6 output tokens per problem</b> (116,180 over 50 problems), counting generated tokens plus judge tokens on the spending side. <b>Spending options inside the budget:</b> PRM Best-of-5 costs 1,015.24 + 877.44 = <b>1,892.7</b> tokens (81% of the budget) for 64–68% accuracy. Self-Consistency fits up to <b>N = 11</b> (2,190.5 tokens) for 76%, and SC@9 (1,782 tokens, fewer than PRM-BoN) already reaches 78%. Spending the PRM's 877 judge tokens on 4–5 more samples instead (SC@9 or SC@10) is worth roughly 10–14 points more accuracy than verifying the 5 samples we already have.</p>
+<p><b>Overhead and asymmetry.</b> The token count understates the judge's cost. A generator call produces about 203 tokens and a judge call only about 31.8, but the PRM makes 27.6 judge calls per problem against 5 generation calls (5.5×). Each judge call is a new forward pass of a 7B model (about 5× the parameters of the generator, de-quantised from NF4 on the fly) over a prompt holding the question and all preceding steps. That prompt grows linearly with step index, so judging a path costs O(T²) prefill tokens, and prefill is not counted in our "output tokens" metric. The wall clock shows the real asymmetry: judging took <b>3,200.8 s</b> against 574.9 s for sampling the same 5 candidates (5.6×). PRM-BoN therefore ran 3.0× longer than SC@15 (3,775.7 s vs 1,247.3 s) and scored 16–18 points lower.</p>
+<p><b>Recommendation.</b> Under a fixed 10× greedy budget, I recommend <b>pure repeated sampling (Self-Consistency with large N)</b>. The SC scaling curve (Fig. 2) is still rising at the budget (54% → 76–82%), while PRM-BoN sits <i>below</i> the SC curve at equal tokens and far below it at equal calls or wall-clock time (Fig. 1). With a judge of about 56% precision, the binary filter removes correct paths about as often as it removes wrong ones (Section 1.3: PRM-min vs SC@5 is 1 win / 2 losses). PRM search would only be worth its overhead with a verifier that flags far fewer correct-answer paths than the ≈ 21% we measured, or with continuous scores that break ties without discarding paths.</p>
+
+<h2>Section 5: Limitations and Reproducibility</h2>
+<p><b>Hardware and runtime.</b> Kaggle notebook, GPU T4 ×2 (2 × 16 GB). Generator in fp16 on <span class="mono">cuda:0</span> (≈ 3.1 GB), judge in 4-bit NF4 with double quantisation and fp16 compute on <span class="mono">cuda:1</span> (≈ 5.5 GB). Summed per-problem wall-clock: greedy 460.2 s + SC@5 sampling 574.9 s + judging 3,200.8 s + 10 extra SC samples 672.4 s = <b>4,908 s ≈ 82 min</b> (model loading excluded). Libraries: Python 3.13.16, torch 2.11.0+cu130, transformers 5.20.2, accelerate 1.15.0, bitsandbytes 0.50.2 (≥ 0.45.5), numpy 2.1.3. No vLLM or other serving frameworks were used. <b>Seeds and decoding:</b> <span class="mono">transformers.set_seed(5326 + problem_index)</span> before every problem, which also makes resumed runs reproducible (results are appended to <span class="mono">per_problem.jsonl</span> one problem at a time). Greedy and judge decoding use <span class="mono">do_sample=False</span> with temperature/top_p/top_k = None. Sampling uses T = 0.7, top_p = 1.0, top_k = 0, repetition_penalty = 1.0. max_new_tokens is 512 for generation and 96 for the judge. Token counts are <span class="mono">len(output_ids[len(input_ids):])</span>, truncated at the first EOS. SC@15 reuses the 5 SC@5 candidates and samples only the 10-candidate deficit. All PRM variants reuse one cached set of step scores.</p>
+<p><b>Methodological limitations.</b> (1) <b>Prompted judge vs. trained PRM.</b> Our verifier is a zero-shot instruction-following model asked for a binary verdict. A PRM trained on dense human step labels (e.g. PRM800K, Lightman et al. 2023) learns the labelling convention itself (what counts as an error, how to treat neutral or restating steps), produces <i>calibrated</i> per-step probabilities, and is trained so that step scores predict final correctness. Our judge has none of these properties. Its labels follow its own notion of "valid" (Case 2), its binary output produces 84% ties under min, and its errors are not calibrated against outcomes. (2) <b>Local validity is not value.</b> A true value function estimates the probability that a <i>partial</i> solution leads to a correct answer. A hollow plan step or a correct-but-misdirected computation is locally valid yet has low value, which is exactly the false positive we saw most often. (3) <b>Verdict-first decoding and 4-bit quantisation</b> both weaken the judge, and we did not ablate either. (4) <b>Statistical power:</b> with 50 problems each item is worth 2 points and the marginal 95% CIs are about ±14 points, so only the PRM vs SC@15 gap is clearly significant. The 2–4 point differences between aggregation rules are within noise. (5) The audit labels come from one annotator on 36 steps.</p>
+
+<h2>Appendix: Judge Audit Items (A1–A36)</h2>
+<p class="small">A1–A18: random sample of judge-INVALID steps; A19–A36: random sample of judge-VALID steps (<span class="mono">random.Random(5326)</span>, candidates 0–4). Step numbers are 1-indexed. Labels follow the local-validity rule in Section 3.2.</p>
+<table style="font-size:6.8pt; line-height:1.2">
+<tr><th>ID</th><th>Problem</th><th>Cand.</th><th>Step</th><th>Judge</th><th>My label</th><th class="l">Note</th></tr>
+<tr><td>A1</td><td>test_30</td><td>3</td><td>5</td><td>INVALID</td><td>VALID</td><td class="l">132 + 5 = 137 follows from prior steps; judge blamed an earlier step</td></tr>
+<tr><td>A2</td><td>test_44</td><td>3</td><td>5</td><td>INVALID</td><td>VALID</td><td class="l">remaining calories / calories per gram is a sound plan; judge wrongly disputes 1250</td></tr>
+<tr><td>A3</td><td>test_36</td><td>2</td><td>6</td><td>INVALID</td><td>VALID</td><td class="l">5 + 4 = 9 is correct; judge blamed Step 5</td></tr>
+<tr><td>A4</td><td>test_22</td><td>3</td><td>3</td><td>INVALID</td><td>INVALID</td><td class="l">unfounded claim that the son is Samantha&#x27;s age</td></tr>
+<tr><td>A5</td><td>test_05</td><td>3</td><td>4</td><td>INVALID</td><td>INVALID</td><td class="l">divides by flock size; question asks for total cups</td></tr>
+<tr><td>A6</td><td>test_24</td><td>4</td><td>2</td><td>INVALID</td><td>VALID</td><td class="l">correct plan step; judge wrongly demands the initial candle length</td></tr>
+<tr><td>A7</td><td>test_05</td><td>1</td><td>15</td><td>INVALID</td><td>INVALID</td><td class="l">repetition loop; per-chicken average is not asked</td></tr>
+<tr><td>A8</td><td>test_47</td><td>3</td><td>11</td><td>INVALID</td><td>INVALID</td><td class="l">wrongly concludes the problem statement is in error</td></tr>
+<tr><td>A9</td><td>test_05</td><td>1</td><td>24</td><td>INVALID</td><td>INVALID</td><td class="l">repetition loop (24th copy)</td></tr>
+<tr><td>A10</td><td>test_30</td><td>4</td><td>13</td><td>INVALID</td><td>VALID</td><td class="l">vacuous &#x27;solve this equation&#x27;; judge blamed Step 4</td></tr>
+<tr><td>A11</td><td>test_14</td><td>4</td><td>6</td><td>INVALID</td><td>VALID</td><td class="l">(2x/3 − 2) − (x/3 − 1) = x/3 − 1 is correct; judge algebra error</td></tr>
+<tr><td>A12</td><td>test_20</td><td>3</td><td>1</td><td>INVALID</td><td>INVALID</td><td class="l">4 + 2 miles written as 12 miles</td></tr>
+<tr><td>A13</td><td>test_47</td><td>2</td><td>9</td><td>INVALID</td><td>VALID</td><td class="l">x = 243 − 300 follows from 300 + x = 243; judge objection is meaningless</td></tr>
+<tr><td>A14</td><td>test_38</td><td>0</td><td>28</td><td>INVALID</td><td>INVALID</td><td class="l">degenerate repetition loop, truncated</td></tr>
+<tr><td>A15</td><td>test_08</td><td>3</td><td>11</td><td>INVALID</td><td>VALID</td><td class="l">on-target plan step; judge called it premature</td></tr>
+<tr><td>A16</td><td>test_48</td><td>3</td><td>1</td><td>INVALID</td><td>INVALID</td><td class="l">fabricated &#x27;1 blue tie&#x27;</td></tr>
+<tr><td>A17</td><td>test_39</td><td>3</td><td>5</td><td>INVALID</td><td>INVALID</td><td class="l">meaningless quantity &#x27;average time per hour&#x27;</td></tr>
+<tr><td>A18</td><td>test_32</td><td>3</td><td>5</td><td>INVALID</td><td>INVALID</td><td class="l">claims x is unknown; x = 80 is given</td></tr>
+<tr><td>A19</td><td>test_16</td><td>3</td><td>1</td><td>VALID</td><td>VALID</td><td class="l">defines variables J and E</td></tr>
+<tr><td>A20</td><td>test_05</td><td>4</td><td>5</td><td>VALID</td><td>INVALID</td><td class="l">divides by number of chickens; question asks for total cups</td></tr>
+<tr><td>A21</td><td>test_18</td><td>3</td><td>6</td><td>VALID</td><td>VALID</td><td class="l">correct plan step (hollow path, answer 6000)</td></tr>
+<tr><td>A22</td><td>test_04</td><td>3</td><td>1</td><td>VALID</td><td>VALID</td><td class="l">3 × 3 = 9 sprints</td></tr>
+<tr><td>A23</td><td>test_40</td><td>3</td><td>1</td><td>VALID</td><td>VALID</td><td class="l">plan step: find walking speed</td></tr>
+<tr><td>A24</td><td>test_03</td><td>4</td><td>3</td><td>VALID</td><td>INVALID</td><td class="l">adds the increase to cost incl. repairs; 150% applies to the $80k house</td></tr>
+<tr><td>A25</td><td>test_32</td><td>1</td><td>8</td><td>VALID</td><td>VALID</td><td class="l">80 + 60 = 140</td></tr>
+<tr><td>A26</td><td>test_50</td><td>1</td><td>1</td><td>VALID</td><td>VALID</td><td class="l">units = floors × units per floor</td></tr>
+<tr><td>A27</td><td>test_12</td><td>1</td><td>4</td><td>VALID</td><td>VALID</td><td class="l">plan step &#x27;sum the costs&#x27;; no arithmetic shown</td></tr>
+<tr><td>A28</td><td>test_42</td><td>1</td><td>2</td><td>VALID</td><td>VALID</td><td class="l">restates the 3× rule; judge rationale cites a multiplication not shown</td></tr>
+<tr><td>A29</td><td>test_16</td><td>2</td><td>1</td><td>VALID</td><td>VALID</td><td class="l">plan step: apply the 2.5% increase</td></tr>
+<tr><td>A30</td><td>test_07</td><td>1</td><td>6</td><td>VALID</td><td>VALID</td><td class="l">2 × 80 = 160</td></tr>
+<tr><td>A31</td><td>test_30</td><td>3</td><td>3</td><td>VALID</td><td>VALID</td><td class="l">2 × 33 = 66 matches the problem</td></tr>
+<tr><td>A32</td><td>test_36</td><td>0</td><td>1</td><td>VALID</td><td>VALID</td><td class="l">restates a given fact</td></tr>
+<tr><td>A33</td><td>test_35</td><td>3</td><td>5</td><td>VALID</td><td>VALID</td><td class="l">A = 40/2 + 5</td></tr>
+<tr><td>A34</td><td>test_10</td><td>4</td><td>2</td><td>VALID</td><td>VALID</td><td class="l">1.2 × $10 × 5 = $60</td></tr>
+<tr><td>A35</td><td>test_08</td><td>0</td><td>13</td><td>VALID</td><td>INVALID</td><td class="l">adds the 20-minute restart a second time</td></tr>
+<tr><td>A36</td><td>test_13</td><td>1</td><td>1</td><td>VALID</td><td>VALID</td><td class="l">$90 initial cost is given</td></tr>
+</table>
+
+</body>
+</html>
